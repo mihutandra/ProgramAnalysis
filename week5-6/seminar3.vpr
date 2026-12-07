@@ -1,9 +1,8 @@
 
 //  Method used (Lecture 5 - Loops, "A recipe for finding invariants")
 
-
 // =====================================================================
-// 1. INTEGER DIVISION WITH REMAINDER 
+// 1. INTEGER DIVISION WITH REMAINDER
 //    Computes  res = M div N  and  m = M mod N  by repeated subtraction.
 // =====================================================================
 //
@@ -70,7 +69,7 @@ method division() {
 
 // =====================================================================
 // 2. MULTIPLICATION BY SHIFTING ("Russian peasant" / binary
-//    multiplication)  
+//    multiplication)
 //    x is halved (right shift), y is doubled (left shift), and y is
 //    added to res whenever the lowest bit of x is 1.
 // =====================================================================
