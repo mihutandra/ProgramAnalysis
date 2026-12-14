@@ -1,0 +1,109 @@
+// =====================================================================
+// Seminar 5 - Exercise 2: use a lemma to verify the client
+// (based on the skeleton 16-exercise.vpr)
+// =====================================================================
+//
+// Note: the slide asserts  2 <= t - r,  the .vpr skeleton asserts
+//       2 <= t - s.  The solution below proves BOTH.
+//
+// ---------------------------------------------------------------------
+// Step 1 - Why does the client fail without help?
+//
+//   foo is recursive, so Viper encodes it as a LIMITED function
+//   (Lecture 8): foo(s) is unfolded exactly once,
+//       foo(s) == (s <= 0 ? 1 : foo0(s - 2) + 3)
+//   and foo0 is unknown. The solver cannot conclude anything about
+//   t - s for an ARBITRARY r: that needs a property of foo for ALL
+//   inputs, i.e. INDUCTION, and SMT solvers do not do induction.
+//   -> write the induction ourselves as a lemma (a ghost method).
+//
+// Step 2 - Find the property by evaluating foo on small values:
+//
+//     x      : <=0   1   2   3   4   5   6
+//     foo(x) :   1   4   4   7   7  10  10
+//
+//   Observations:
+//     (P1) foo(x) >= 1            for every x
+//     (P2) foo(x) >= x + 2        for every x > 0
+//
+// Step 3 - Is that enough for the client?
+//     s = foo(r)                  P1  -> s >= 1, so s > 0
+//     t = foo(s)                  P2 with x := s (allowed, s > 0)
+//                                     -> t >= s + 2
+//                                     -> 2 <= t - s          (skeleton)
+//     Also s >= r:  if r <= 0 then s >= 1 > r   (P1)
+//                   if r >  0 then s >= r + 2   (P2)
+//     so t - r >= t - s >= 2                    -> 2 <= t - r (slide)
+//
+//   So the lemma has
+//     premise    : none (it holds for every integer x)
+//     conclusion : foo(x) >= 1 && (x > 0 ==> foo(x) >= x + 2)
+//
+// Step 4 - Proof of the lemma by induction on x (step 2, like foo):
+//   base  x <= 0 : foo(x) == 1          -> P1 holds, P2 holds vacuously
+//   step  x >  0 : foo(x) == foo(x-2) + 3, and the induction
+//                  hypothesis (recursive call) for x - 2 gives
+//                    foo(x-2) >= 1                       (P1)
+//                    x-2 > 0 ==> foo(x-2) >= x           (P2)
+//                  case x - 2 > 0 : foo(x) >= x + 3 >= x + 2
+//                  case x - 2 <= 0: x is 1 or 2, foo(x-2) == 1,
+//                                   foo(x) == 4 >= x + 2
+//                  and foo(x) >= 4 >= 1 in both cases.
+//
+// Step 5 - Termination (Lecture 8, "Why lemmas must terminate"):
+//   a lemma that calls itself on the same argument also "verifies" but
+//   proves nothing. Variant: x itself. The recursive call happens only
+//   when x > 0 (bounded below) and is on x - 2 < x (strictly smaller),
+//   so the recursion stops. I state this with  var v := x  and
+//   assert x - 2 < v,  as in the lecture.
+// ---------------------------------------------------------------------
+
+function foo(x: Int): Int
+{
+  x <= 0 ? 1 : foo(x - 2) + 3
+}
+
+// Lemma = ghost method: requires = premise, ensures = conclusion,
+// body = proof, calling it = applying the lemma.
+method lemma_foo(x: Int)
+  ensures foo(x) >= 1                    // (P1)
+  ensures x > 0 ==> foo(x) >= x + 2      // (P2)
+{
+  var v: Int := x                        // variant
+  if (x <= 0) {
+    // base case: one unfolding gives foo(x) == 1
+    assert foo(x) == 1
+  } else {
+    // induction step
+    assert 0 < v                         // variant is bounded below here
+    assert x - 2 < v                     // termination: decreases
+    lemma_foo(x - 2)                     // I.H. for x - 2; also creates the
+                                         // ground term foo(x-2), so the single
+                                         // unfolding foo(x) == foo(x-2) + 3 is
+                                         // enough to finish (see Step 4)
+  }
+}
+
+
+method client(r: Int)
+{
+  var s: Int := foo(r)
+  lemma_foo(r)              // s >= 1, and r > 0 ==> s >= r + 2   => s >= r
+  var t: Int := foo(s)
+  lemma_foo(s)              // s > 0, so t >= s + 2
+
+  assert 2 <= t - s         // the version in 16-exercise.vpr
+  assert 2 <= t - r         // the version on the slide
+}
+
+// Result: Silicon verifies this file (0 errors).
+//
+// Checks I did (uncomment to repeat):
+//   1) Without the two lemma calls, client fails with
+//        "Assertion 2 <= t - s might not hold"   -> the lemma is needed.
+//   2) Replacing  lemma_foo(x - 2)  by  lemma_foo(x)  (circular proof):
+//        - WITHOUT the variant assert, Silicon still says "verified".
+//          This is the lecture's "verifies, but it is not a proof"
+//          situation (partial correctness ignores non-termination).
+//        - WITH  assert x < v  it is rejected:
+//          "Assertion x < v might not hold"       -> the variant works.

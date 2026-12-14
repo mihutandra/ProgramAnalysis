@@ -1,0 +1,122 @@
+// =====================================================================
+// Seminar 5 - Exercise 9: sharing - a simplified Flyweight pattern
+// (based on the skeleton 05-flyweight.vpr)
+// =====================================================================
+//
+// Requirements:
+//   * a flyweight object has one field  val
+//   * the factory manages only ONE flyweight object (field cache)
+//   * get(factory) returns the flyweight and gives READ access to val
+//   * get takes the flyweight from the cache and creates it if the cache
+//     is empty (cache == null)
+//
+//   factory.cache ---> flyweight.val <--- many clients (shared!)
+//
+// ---------------------------------------------------------------------
+// Step 1 - The central question: which permissions can be shared?
+//   The flyweight is shared by the factory and by every client that
+//   called get. A full permission acc(fly.val) (= write permission)
+//   cannot be given to more than one owner. So we use READ permission.
+//
+//   Fractions like 1/2 do not work well here: get can be called any
+//   number of times, so we cannot pick fixed fractions that add up to 1.
+//   The solution is the WILDCARD permission  acc(fly.val, wildcard):
+//   "some unspecified positive amount". From any positive amount we can
+//   split off another, smaller wildcard amount. So the factory can give
+//   read access to any number of clients and still keep some itself.
+//   A wildcard is always < 1, so nobody can WRITE val after it is
+//   shared. This is also what the pattern requires: the shared
+//   (intrinsic) state of a flyweight must be immutable.
+//
+// Step 2 - (predicate) factory(this):
+//     acc(this.cache)                          the factory owns its cache field
+//     this.cache != null ==>
+//        acc(this.cache.val, wildcard)         and keeps read access to the
+//                                              cached flyweight (if one exists)
+//
+// Step 3 - get(this):
+//   unfold factory(this)
+//   if cache is empty:
+//      fly := new(val)  -> we get FULL permission to fly.val
+//      initialise val, store fly in the cache
+//   else:
+//      fly := this.cache -> we have the factory's wildcard permission
+//   fold factory(this)   -> consumes a wildcard part of fly.val and leaves
+//                           a positive part, which the postcondition
+//                           acc(fly.val, wildcard) gives to the caller.
+//
+// Step 4 - "Manages only one object". I added a function cached(this)
+//   that returns the cache field (reading it through the predicate) and the
+//   postconditions
+//       cached(this) == fly                               fly is cached now
+//       old(cached(this)) != null ==> fly == old(cached(this))
+//   i.e. once the cache is filled, get always returns the SAME object.
+//   With these, the client can prove that two calls give the same flyweight.
+// ---------------------------------------------------------------------
+
+// Flyweight
+field val: Int
+
+// Factory
+field cache: Ref
+
+predicate factory(this: Ref) {
+  acc(this.cache) &&
+  (this.cache != null ==> acc(this.cache.val, wildcard))
+}
+
+// the object currently in the cache (null if the cache is empty)
+function cached(this: Ref): Ref
+  requires factory(this)
+{
+  unfolding factory(this) in this.cache
+}
+
+// a factory with an empty cache
+method newFactory() returns (fac: Ref)
+  ensures factory(fac) && cached(fac) == null
+{
+  fac := new(cache)
+  fac.cache := null
+  fold factory(fac)
+}
+
+method get(this: Ref) returns (fly: Ref)
+    requires factory(this)
+    ensures  factory(this)
+    ensures  fly != null && acc(fly.val, wildcard)           // read access for the caller
+    ensures  cached(this) == fly                             // fly is the cached object
+    ensures  old(cached(this)) != null ==> fly == old(cached(this))  // only one object
+{
+  unfold factory(this)
+  if (this.cache == null) {
+    // cache empty -> create the flyweight (full permission to fly.val)
+    fly := new(val)
+    fly.val := 0               // initialise while we still have write permission
+    this.cache := fly
+  } else {
+    // cache hit -> reuse the existing flyweight (wildcard permission)
+    fly := this.cache
+  }
+  fold factory(this)           // the factory keeps a wildcard part of fly.val,
+                               // the caller receives another wildcard part
+}
+
+
+method client()
+{
+  var fac: Ref := newFactory()
+
+  var f1: Ref := get(fac)      // first call creates the flyweight
+  var f2: Ref := get(fac)      // second call returns it from the cache
+
+  assert f1 == f2              // shared: the factory manages only one object
+  var v: Int := f1.val         // reading is allowed (wildcard permission)
+  assert f1.val == f2.val
+
+  // Writing is NOT allowed (uncomment, it FAILS as it should):
+  //   f1.val := 42            // "There might be insufficient permission
+  //                           //  to access f1.val" (wildcard < 1)
+}
+
+// Result: Silicon verifies this file (0 errors).

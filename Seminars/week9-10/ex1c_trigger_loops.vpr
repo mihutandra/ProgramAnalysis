@@ -1,0 +1,89 @@
+// =====================================================================
+// Seminar 5 - Exercise 1 (c): a triggering pattern for which
+//                             verification DOES NOT TERMINATE
+// (based on the skeleton 06-trigger-point.vpr)
+// =====================================================================
+//
+// !! Warning: opening this file in VS Code makes Viper spin until it
+// !! times out. That is the expected result of this exercise.
+//
+// Idea: pick a trigger that is TOO PERMISSIVE, so that every
+// instantiation creates a NEW term that matches the trigger again:
+// a MATCHING LOOP (Lecture 8, "Matching loops: why the solver hangs").
+//
+// ---------------------------------------------------------------------
+// The trigger used here is a multi-pattern:
+//
+//     { first(p), first(q) }
+//
+// meaning "instantiate for every PAIR of ground terms first(a), first(b)
+// (a, b arbitrary)". It is a legal trigger: it mentions both bound
+// variables p and q and only uses uninterpreted functions.
+//
+// Step 1 - start: the client contains the term first(x).
+//          Pair (first(x), first(x)) matches with p := x, q := x.
+//
+// Step 2 - the instance contains   first(add(x, x)) == first(x) + first(x)
+//          -> NEW term first(add(x,x)), which again has the shape first(_).
+//
+// Step 3 - now there are 2 first-terms -> 4 pairs -> new terms
+//          first(add(add(x,x), x)), first(add(x, add(x,x))), ...
+//
+// Step 4 - after k terms we get k*k pairs, each of which creates a new
+//          first(add(..)) term. The set of terms grows without end:
+//
+//   first(x) -> first(add(x,x)) -> first(add(add(x,x),x)) -> ...
+//
+// Why does this break the rule of thumb from the lecture? The body of the
+// axiom contains first(add(p,q)), and that term matches the trigger
+// pattern first(_) itself. Each instance therefore produces its own
+// next match.
+//
+// Experiment: I also added  assert first(cons(17,42)) == 17 && ...
+// before the real asserts, so that the "useful" terms exist. Silicon still
+// did not terminate: the loop is driven by ANY first(...) term, so
+// the solver keeps producing useless instances instead of stopping.
+//
+// Result (Silicon, run from the command line with a time limit):
+//   no answer after 3 minutes -> killed. In the IDE it ends in a timeout,
+//   which is the third possible answer from the lecture: unknown.
+//   The program is still CORRECT (same axiom as in (a)); only the
+//   trigger is bad.
+// ---------------------------------------------------------------------
+
+domain Point {
+
+   function cons(x: Int, y: Int): Point
+
+   function first(p: Point): Int
+   function second(p: Point): Int
+
+   axiom destruct_over_construct {
+      forall x: Int, y: Int :: first(cons(x,y)) == x && second(cons(x,y)) == y
+   }
+
+   function add(p: Point, q: Point): Point
+
+   axiom add_points {
+      forall p: Point, q: Point :: { first(p), first(q) }   // <- MATCHING LOOP
+         first(add(p,q)) == first(p) + first(q)
+         && second(add(p,q)) == second(p) + second(q)
+   }
+}
+
+
+method test()
+{
+   var x: Point := add( cons(17, 42), cons(3,8) )
+
+   assert first(x) == 20      // never answered: the solver is stuck in the loop
+   assert second(x) == 50
+}
+
+// Summary of Exercise 1 (all three use the SAME axiom body):
+//
+//   trigger                         | result             | reason
+//   --------------------------------+--------------------+------------------------------
+//   { add(p,q) }                    | verified           | matches the client's term once
+//   { add(add(p,q),add(p,q)) }      | fails              | never matches -> never used
+//   { first(p), first(q) }          | does not terminate | each instance makes a new match

@@ -1,0 +1,107 @@
+// =====================================================================
+// Seminar 5 - Exercise 1 (a): a triggering pattern for which
+//                             verification SUCCEEDS
+// (based on the skeleton 06-trigger-point.vpr)
+// =====================================================================
+//
+// Task: try different triggers for the axiom add_points and find one
+//       for which (a) verification succeeds, (b) it fails and
+//       (c) it does not terminate. Three files, one per case:
+//         ex1a_trigger_succeeds.vpr   <- this file
+//         ex1b_trigger_fails.vpr
+//         ex1c_trigger_loops.vpr
+//
+// ---------------------------------------------------------------------
+// Background (Lecture 8, "How the solver handles forall"):
+//
+//   * The solver uses an axiom  forall p, q :: BODY  by INSTANTIATING it:
+//     it replaces p and q with concrete terms and gets an ordinary fact.
+//   * It only instantiates with GROUND TERMS (terms that really occur in
+//     the verification condition), and only when one of them matches the
+//     TRIGGER { ... } (E-matching, modulo known equalities).
+//   * So the trigger decides whether the fact we need is ever produced:
+//       - good trigger            -> the right instance appears   -> verified
+//       - too restrictive trigger -> nothing is instantiated      -> fails
+//       - too permissive trigger  -> every instance creates a new
+//                                    matching term                -> loop
+//
+// ---------------------------------------------------------------------
+// Step 1 - Which ground terms does the client give us?
+//
+//   var x: Point := add(cons(17, 42), cons(3, 8))
+//   assert first(x) == 20
+//
+//   ground terms: cons(17,42), cons(3,8), add(cons(17,42), cons(3,8)), x,
+//                 first(x), and (because x == add(...)) first(x) is
+//                 provably equal to first(add(cons(17,42), cons(3,8))).
+//
+// Step 2 - Which instance of add_points do we need?
+//
+//   p := cons(17,42), q := cons(3,8) gives
+//     first(add(p,q))  == first(cons(17,42)) + first(cons(3,8))
+//     second(add(p,q)) == second(cons(17,42)) + second(cons(3,8))
+//   and destruct_over_construct finishes the job:
+//     first(cons(17,42)) == 17, first(cons(3,8)) == 3   -> 20  OK
+//     second(cons(17,42)) == 42, second(cons(3,8)) == 8 -> 50  OK
+//
+// Step 3 - Choose a trigger that matches a term from Step 1 with exactly
+//          that p and q:
+//
+//   { add(p, q) }   matches the ground term add(cons(17,42), cons(3,8))
+//                   with p := cons(17,42), q := cons(3,8).
+//
+//   Is there a risk of a matching loop? The instantiated body creates
+//   the terms first(add(p,q)), second(add(p,q)), first(p), first(q),
+//   second(p), second(q). The only add(...) term among them is
+//   add(p,q) itself, which is already known, so no NEW add-term appears
+//   and the instantiation stops after one round (Lecture 8 rule of thumb:
+//   "a trigger should not match a term that instantiating the formula
+//   creates").
+//
+// Other triggers that also succeed (I tested them all with Silicon):
+//   { first(add(p,q)) } { second(add(p,q)) }   two alternative triggers:
+//        first(x) E-matches first(add(...)) because x == add(...)
+//   { first(add(p,q)) }                        enough on its own: the
+//        first assert instantiates the whole axiom (both conjuncts), so
+//        the second conjunct is also known when second(x) is asserted.
+// ---------------------------------------------------------------------
+
+domain Point {
+
+   function cons(x: Int, y: Int): Point
+
+   function first(p: Point): Int
+   function second(p: Point): Int
+
+   axiom destruct_over_construct {
+      forall x: Int, y: Int :: first(cons(x,y)) == x && second(cons(x,y)) == y
+   }
+
+   function add(p: Point, q: Point): Point
+
+   axiom add_points {
+      forall p: Point, q: Point :: { add(p,q) }     // <- GOOD trigger
+         first(add(p,q)) == first(p) + first(q)
+         && second(add(p,q)) == second(p) + second(q)
+   }
+}
+
+
+method test()
+{
+   var x: Point := add( cons(17, 42), cons(3,8) )
+
+   assert first(x) == 20      // 17 + 3, see Step 2
+   assert second(x) == 50     // 42 + 8, see Step 2
+}
+
+// Result: Silicon verifies this file (0 errors, ~2s).
+//
+// Sanity check: the axioms do not make everything provable. Each of the
+// following FAILS, as it should (uncomment one at a time):
+//
+//   method sanity() {
+//      var x: Point := add( cons(17, 42), cons(3,8) )
+//      assert first(x) == 21    // fails -> the axioms are not vacuous
+//      assert false             // fails -> the axioms are consistent
+//   }

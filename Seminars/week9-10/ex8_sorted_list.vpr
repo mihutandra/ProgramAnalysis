@@ -1,0 +1,105 @@
+// =====================================================================
+// Seminar 5 - Exercise 8: sorted lists
+// (based on the skeleton 10-list-sorted.vpr)
+// =====================================================================
+//
+// Task: write a user-defined predicate list(this) that represents
+//       SORTED integer lists (ascending order).
+//
+// ---------------------------------------------------------------------
+// Step 1 - The ordinary (unsorted) list predicate first:
+//
+//   predicate list(this: Ref) {
+//     acc(this.elem) && acc(this.next) &&
+//     (this.next != null ==> list(this.next))
+//   }
+//
+//   A list is a non-null node: we own its elem and next fields, and, if
+//   there is a successor, the rest of the list. (The empty list would be
+//   null; the predicate describes non-empty lists, like the skeleton.)
+//
+// Step 2 - Add sortedness: each element is <= the element after it.
+//   "this.elem <= this.next.elem". Reading this.next.elem needs
+//   permission to this.next.elem.
+//
+//   First (wrong) attempt:
+//     ... && (this.next != null ==> acc(this.next.elem)
+//                                   && this.elem <= this.next.elem
+//                                   && list(this.next))
+//   This asks for acc(this.next.elem) TWICE: once directly and once
+//   inside list(this.next). Two full permissions to one location cannot
+//   exist, so the predicate could never be folded (it would be false).
+//
+// Step 3 - Correct version: take the permission from list(this.next)
+//   itself, with an  unfolding  expression:
+//       unfolding list(this.next) in this.elem <= this.next.elem
+//   "temporarily open list(this.next), read its elem, close it again".
+//   The permission is counted only once, inside list(this.next).
+//
+//   Why is this enough for the WHOLE list to be sorted? Every node
+//   compares itself with its direct successor, and list(this.next)
+//   applies the same constraint to the rest. Since <= is transitive,
+//   e1 <= e2 <= ... <= ek.
+//
+// Step 4 - To show the predicate can be used, I added:
+//   head(this)    a function returning the first (= smallest) element
+//   create(v)     a one-element list (trivially sorted)
+//   prepend(l, v) puts v in front of l; allowed only if v <= head(l),
+//                 which is exactly the sortedness condition
+//   and a client that builds [1, 2, 3].
+// ---------------------------------------------------------------------
+
+field next: Ref
+field elem: Int
+
+predicate list(this: Ref) {
+  acc(this.elem) && acc(this.next) &&
+  (this.next != null ==>
+       list(this.next)
+    && unfolding list(this.next) in this.elem <= this.next.elem)   // sorted
+}
+
+// first element of the list (= the minimum, because the list is sorted)
+function head(this: Ref): Int
+  requires list(this)
+{
+  unfolding list(this) in this.elem
+}
+
+// one-element list [v]
+method create(v: Int) returns (res: Ref)
+  ensures list(res) && head(res) == v
+{
+  res := new(elem, next)
+  res.elem := v
+  res.next := null
+  fold list(res)               // next == null: no sortedness condition
+}
+
+// [v] ++ l   (allowed only if v <= head(l), otherwise it would not be sorted)
+method prepend(l: Ref, v: Int) returns (res: Ref)
+  requires list(l) && v <= head(l)
+  ensures  list(res) && head(res) == v
+{
+  res := new(elem, next)
+  res.elem := v
+  res.next := l
+  // folding checks: list(l) (we have it) and
+  //   unfolding list(l) in v <= l.elem, i.e. v <= head(l) (precondition)
+  fold list(res)
+}
+
+method client()
+{
+  var l: Ref
+  l := create(3)               // [3]
+  l := prepend(l, 2)           // [2, 3]
+  l := prepend(l, 1)           // [1, 2, 3]
+  assert head(l) == 1
+
+  // Sanity check (uncomment, it FAILS as it should):
+  //   l := prepend(l, 5)      // [5, 1, 2, 3] is not sorted:
+  //                           // "precondition of prepend might not hold"
+}
+
+// Result: Silicon verifies this file (0 errors).

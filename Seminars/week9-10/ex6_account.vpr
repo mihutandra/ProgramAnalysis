@@ -1,0 +1,98 @@
+// =====================================================================
+// Seminar 5 - Exercise 6: working with permissions - bank accounts
+// (based on the skeleton 07-account.vpr)
+// =====================================================================
+//
+// Tasks: implement, specify and verify
+//   create   : returns a fresh account with balance 0
+//   deposit  : deposits a non-negative amount into an account
+//   transfer : transfers a non-negative amount between two accounts
+//   balances are integers; the given client must verify.
+//
+// ---------------------------------------------------------------------
+// Step 1 - Which permissions does each method need?
+//   create   : allocates the object itself, so it needs nothing.
+//              It must RETURN acc(res.bal), otherwise the client could
+//              never touch the new account.
+//   deposit  : reads and writes a.bal         -> acc(a.bal) in and out
+//   transfer : reads and writes both balances -> acc(from.bal) && acc(to.bal)
+//
+// Step 2 - Functional specification (with old(...) = value before call):
+//   create   : res.bal == 0
+//   deposit  : a.bal == old(a.bal) + amount,       requires amount >= 0
+//   transfer : from.bal == old(from.bal) - amount
+//              to.bal   == old(to.bal)   + amount, requires amount >= 0
+//
+// Step 3 - Why does  assert z.bal == 300  hold after transfer(x, y, 100)?
+//   transfer does not mention z.bal in its precondition, so the client
+//   KEEPS the permission acc(z.bal) during the call. A method cannot
+//   modify a location it has no permission to, so the verifier knows that
+//   z.bal is unchanged across the call (FRAMING). We do NOT need to write
+//   "z is unchanged" in the specification of transfer.
+//
+// Step 4 - Two design decisions:
+//   * transfer(x, x, ...): the precondition asks for acc(from.bal) twice,
+//     so it implies from != to (like swap in ex4). Transferring to the
+//     same account is therefore forbidden by the specification.
+//   * Overdraft: the task only says balances are integers, so I did NOT
+//     require  from.bal >= amount  (a balance may become negative). If the
+//     bank should forbid overdrafts, add
+//         requires from.bal >= amount
+//     The client still verifies (x has exactly 100 before the transfer).
+// ---------------------------------------------------------------------
+
+field bal: Int
+
+method create() returns (res: Ref)
+  ensures acc(res.bal)                 // the caller owns the new account
+  ensures res.bal == 0                 // initial balance 0
+{
+  res := new(bal)                      // fresh object, full permission to res.bal
+  res.bal := 0
+}
+
+method deposit(a: Ref, amount: Int)
+  requires acc(a.bal)
+  requires amount >= 0                 // only non-negative deposits
+  ensures  acc(a.bal)
+  ensures  a.bal == old(a.bal) + amount
+{
+  a.bal := a.bal + amount
+}
+
+method transfer(from: Ref, to: Ref, amount: Int)
+  requires acc(from.bal) && acc(to.bal) // also implies from != to
+  requires amount >= 0                  // only non-negative transfers
+  ensures  acc(from.bal) && acc(to.bal)
+  ensures  from.bal == old(from.bal) - amount
+  ensures  to.bal   == old(to.bal)   + amount
+{
+  from.bal := from.bal - amount
+  to.bal   := to.bal   + amount
+}
+
+
+// The given client, unchanged. Comments show what the verifier knows.
+method client()
+{
+  var x: Ref
+  var y: Ref
+  var z: Ref
+  x := create()            // acc(x.bal), x.bal == 0
+  y := create()            // acc(y.bal), y.bal == 0
+  z := create()            // acc(z.bal), z.bal == 0
+  deposit(x, 100)          // x.bal == 100; y.bal, z.bal framed (unchanged)
+  deposit(y, 200)          // y.bal == 200
+  deposit(z, 300)          // z.bal == 300
+  transfer(x, y, 100)      // x.bal == 0, y.bal == 300; z.bal framed
+  assert x.bal == 0
+  assert y.bal == 300
+  assert z.bal == 300      // Step 3: framing, z was not passed to transfer
+}
+
+// Result: Silicon verifies this file (0 errors).
+//
+// Sanity checks (uncomment one at a time inside client, each FAILS):
+//   assert z.bal == 299        // the specs are not vacuous
+//   transfer(x, x, 1)          // insufficient permission: from != to is required
+//   deposit(x, -5)             // precondition amount >= 0 violated

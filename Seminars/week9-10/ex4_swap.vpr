@@ -1,0 +1,124 @@
+// =====================================================================
+// Seminar 5 - Exercise 4: swapping the fields of two objects
+// (based on the skeleton 04-swap.vpr)
+// =====================================================================
+//
+// Tasks:
+//   1. implement swap, which exchanges the f-values of two objects
+//   2. specify its functional behaviour
+//   3. client1: create two objects, call swap, and assert that the
+//      specification is strong enough
+//   4. client2: call swap passing the SAME reference twice
+//
+// ---------------------------------------------------------------------
+// Step 1 - Permissions (implicit dynamic frames).
+//   In Viper a method may only read or write a field if it holds the
+//   permission  acc(x.f)  for it. Permissions are passed to a callee
+//   through the precondition and returned through the postcondition.
+//   swap reads and writes a.f and b.f -> it needs acc(a.f) && acc(b.f)
+//   before the call and gives both back afterwards.
+//
+// Step 2 - Functional behaviour.
+//   After the call the values are exchanged. We refer to the values
+//   before the call with old(...):
+//       a.f == old(b.f)  &&  b.f == old(a.f)
+//   Without this, the client would only know that it gets the
+//   permissions back, but nothing about the values (any value would be
+//   possible after the call).
+//
+// Step 3 - Implementation: the classic three-assignment swap with a
+//   temporary local variable.
+// ---------------------------------------------------------------------
+
+field f: Int
+
+method swap(a: Ref, b: Ref)
+  requires acc(a.f) && acc(b.f)           // permission to read and write both fields
+  ensures  acc(a.f) && acc(b.f)           // ... and they are given back to the caller
+  ensures  a.f == old(b.f)                // functional behaviour:
+  ensures  b.f == old(a.f)                //   the values are exchanged
+{
+  var tmp: Int := a.f
+  a.f := b.f
+  b.f := tmp
+}
+
+
+// ---------------------------------------------------------------------
+// client1 - two DIFFERENT objects.
+//   new(f) creates a fresh object and gives the caller full permission
+//   acc(o.f). After the call, the asserts check that the postcondition
+//   is strong enough to know the exact new values.
+// ---------------------------------------------------------------------
+method client1()
+{
+  var a: Ref := new(f)
+  var b: Ref := new(f)
+  a.f := 1
+  b.f := 2
+
+  swap(a, b)
+
+  assert a.f == 2 && b.f == 1      // specification is strong enough
+}
+
+
+// ---------------------------------------------------------------------
+// client2 - the SAME reference twice:  swap(a, a)
+//
+// What happens? The precondition  acc(a.f) && acc(b.f)  with b == a
+// asks for acc(a.f) TWICE, i.e. permission amount 1 + 1 = 2. The
+// conjunction && between permissions is a SEPARATING conjunction:
+// a caller can hold at most full permission (1) for one location.
+// So the call is rejected:
+//
+//   [0] The precondition of method swap might not hold.
+//       There might be insufficient permission to access a.f.
+//
+// This is a FEATURE: the precondition of swap implicitly requires
+// a != b, because two full permissions to the same field cannot exist.
+// (Semantically swap(a, a) would be harmless, but the specification
+// does not allow it.)
+//
+// The failing version (uncomment to see the error above):
+//
+//   method client2_fails()
+//   {
+//     var a: Ref := new(f)
+//     a.f := 1
+//     swap(a, a)       // ERROR: insufficient permission to access a.f
+//   }
+//
+// Fix: a second swap whose precondition asks for acc(b.f) only if
+// b is a different object. If a == b, acc(a.f) already covers b.f.
+// Then swapping an object with itself is a no-op, which the
+// postcondition describes correctly: a.f == old(b.f) == old(a.f).
+// ---------------------------------------------------------------------
+
+method swapAlias(a: Ref, b: Ref)
+  requires acc(a.f) && (a != b ==> acc(b.f))
+  ensures  acc(a.f) && (a != b ==> acc(b.f))
+  ensures  a.f == old(b.f)
+  ensures  b.f == old(a.f)
+{
+  var tmp: Int := a.f
+  a.f := b.f
+  b.f := tmp
+}
+
+method client2()
+{
+  var a: Ref := new(f)
+  a.f := 1
+
+  swapAlias(a, a)                  // same reference twice: allowed now
+  assert a.f == 1                  // swapping a value with itself changes nothing
+
+  var b: Ref := new(f)             // and swapAlias still works for
+  b.f := 2                         // two different objects
+  swapAlias(a, b)
+  assert a.f == 2 && b.f == 1
+}
+
+// Result: Silicon verifies this file (0 errors); client2_fails produces
+// the permission error quoted above when uncommented.

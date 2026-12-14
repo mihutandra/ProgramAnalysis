@@ -1,0 +1,92 @@
+// =====================================================================
+// Seminar 5 - Exercise 5: aliasing and the method alias(a, b)
+// (no skeleton file, the code is on the slide)
+// =====================================================================
+//
+// Original method (slide):
+//
+//   method alias(a: Ref, b: Ref)
+//     requires acc(a.f) && acc(b.f)
+//   {
+//     a.f := 5
+//     b.f := 7
+//     assert a.f == 5
+//   }
+//
+// Tasks:
+//   1. Change the precondition so that alias can be called both with
+//      aliasing (a == b) and non-aliasing (a != b) arguments.
+//   2. Does the assertion still hold? Why (not)?
+//
+// ---------------------------------------------------------------------
+// Step 1 - Why does the ORIGINAL version verify, and why can't we call it
+//          with a == b?
+//   acc(a.f) && acc(b.f) asks for full permission to a.f and to b.f.
+//   Two full permissions to the same location cannot exist, so this
+//   precondition implies a != b. Inside the method the verifier uses
+//   this: writing b.f cannot change a.f, so a.f == 5 still holds.
+//   For a caller that passes the same reference twice, the precondition
+//   cannot be satisfied (see ex4_swap.vpr, client2_fails).
+//
+// Step 2 - New precondition:
+//       acc(a.f) && (a != b ==> acc(b.f))
+//   * a != b : we ask for both permissions, as before
+//   * a == b : we ask only for acc(a.f), which also covers b.f
+//   In both cases the body has write permission to everything it writes.
+//
+// Step 3 - Does  assert a.f == 5  still hold?  NO.
+//   If a == b, then a.f and b.f are the SAME memory location:
+//       a.f := 5     // location holds 5
+//       b.f := 7     // same location, now holds 7
+//       a.f == 7, not 5
+//   The precondition no longer rules out aliasing, so the verifier must
+//   consider the case a == b and reports:
+//       [0] Assert might fail. Assertion a.f == 5 might not hold.
+//   (failing version kept below in comments)
+//
+// Step 4 - What DOES hold? The value depends on whether a and b alias:
+//       a != b ==> a.f == 5
+//       a == b ==> a.f == 7
+// ---------------------------------------------------------------------
+
+field f: Int
+
+// Step 2 + Step 3: the assertion from the slide fails (uncomment to see):
+//
+//   method alias_fails(a: Ref, b: Ref)
+//     requires acc(a.f) && (a != b ==> acc(b.f))
+//   {
+//     a.f := 5
+//     b.f := 7
+//     assert a.f == 5            // ERROR: might not hold (case a == b)
+//   }
+
+// Step 4: corrected assertions that describe both cases
+method alias(a: Ref, b: Ref)
+  requires acc(a.f) && (a != b ==> acc(b.f))
+  ensures  acc(a.f) && (a != b ==> acc(b.f))
+  ensures  b.f == 7                     // functional behaviour, so that the
+  ensures  a != b ==> a.f == 5          // client knows the values afterwards
+{
+  a.f := 5
+  b.f := 7
+  assert a != b ==> a.f == 5      // no aliasing: writing b.f does not touch a.f
+  assert a == b ==> a.f == 7      // aliasing: the second write overwrote the first
+  assert b.f == 7                 // holds in both cases
+}
+
+// Both kinds of calls are now accepted:
+method client()
+{
+  var x: Ref := new(f)
+  var y: Ref := new(f)
+
+  alias(x, y)                     // non-aliasing call
+  assert x.f == 5 && y.f == 7
+
+  alias(x, x)                     // aliasing call (needs only acc(x.f))
+  assert x.f == 7
+}
+
+// Result: Silicon verifies this file (0 errors); alias_fails, when
+// uncommented, gives "Assertion a.f == 5 might not hold."

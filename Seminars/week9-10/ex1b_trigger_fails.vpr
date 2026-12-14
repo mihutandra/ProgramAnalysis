@@ -1,0 +1,74 @@
+// =====================================================================
+// Seminar 5 - Exercise 1 (b): a triggering pattern for which
+//                             verification FAILS
+// (based on the skeleton 06-trigger-point.vpr)
+// =====================================================================
+//
+// Idea: pick a trigger that is TOO RESTRICTIVE (Lecture 8, "Choosing a
+// trigger: three options"): if no ground term ever matches it, the
+// axiom is never instantiated. For the solver the axiom then simply does
+// not exist, so add(...) is a completely unknown function and nothing
+// can be proved about first(x) or second(x).
+//
+// ---------------------------------------------------------------------
+// The trigger used here is the one from the skeleton:
+//
+//     { add(add(p,q), add(p,q)) }
+//
+// Step 1 - Which add-terms exist in the client?
+//     only  add(cons(17,42), cons(3,8))
+//
+// Step 2 - Can it match add(add(p,q), add(p,q))?
+//     It would need cons(17,42) == add(p,q) AND cons(3,8) == add(p,q)
+//     for some p, q. The solver knows no such equality (and the two
+//     arguments are even different), so there is NO match.
+//
+// Step 3 - Consequence
+//     add_points is never instantiated -> nothing connects first(x)
+//     with 17 and 3 -> the solver finds a model where first(x) != 20
+//     -> "Assert might fail" (the answer is sat, not a timeout).
+//
+// Important: the program is CORRECT; the axiom is the same as in (a).
+// Only the trigger changed. This is exactly the lecture's point that
+// a verification failure can be caused by an incomplete solver and not
+// by a wrong program.
+//
+// Other too-restrictive triggers that also fail (tested with Silicon):
+//   { add(p,q), first(p) }   needs a term first(cons(17,42)), which
+//                            does not exist before the axiom fires
+//   { first(p), second(q) }  needs a second(...) term, but the first
+//                            assertion only mentions first(x)
+// ---------------------------------------------------------------------
+
+domain Point {
+
+   function cons(x: Int, y: Int): Point
+
+   function first(p: Point): Int
+   function second(p: Point): Int
+
+   axiom destruct_over_construct {
+      forall x: Int, y: Int :: first(cons(x,y)) == x && second(cons(x,y)) == y
+   }
+
+   function add(p: Point, q: Point): Point
+
+   axiom add_points {
+      forall p: Point, q: Point :: { add(add(p,q),add(p,q)) }   // <- TOO RESTRICTIVE
+         first(add(p,q)) == first(p) + first(q)
+         && second(add(p,q)) == second(p) + second(q)
+   }
+}
+
+
+method test()
+{
+   var x: Point := add( cons(17, 42), cons(3,8) )
+
+   assert first(x) == 20      // FAILS: add_points is never instantiated
+   assert second(x) == 50     // (not reported: Viper stops at the first
+                              //  failing assertion of a method)
+}
+
+// Result (Silicon):
+//   [0] Assert might fail. Assertion first(x) == 20 might not hold.

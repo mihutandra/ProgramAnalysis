@@ -1,0 +1,106 @@
+// =====================================================================
+// Seminar 5 - Exercise 7: cyclic lists
+// (based on the skeleton 07-cyclic.vpr)
+// =====================================================================
+//
+// Tasks:
+//   a. write a predicate list(this) for cyclic lists (hint: use lseg)
+//   b. implement and verify a method that creates an empty list
+//   c. implement and verify a method that inserts an element right after
+//      the sentinel node
+//
+// Shapes (from the slide):
+//   empty list     : sentinel --next--> sentinel            (self loop)
+//   one element    : sentinel --next--> n1 --next--> sentinel
+//   in general     : sentinel -> n1 -> n2 -> ... -> nk -> sentinel
+//
+// ---------------------------------------------------------------------
+// Step 1 - What does lseg(this, last) describe?
+//   lseg(this, last) = permission to the next-fields of every node from
+//   'this' (included) up to 'last' (excluded):
+//     this == last : empty segment, no permissions
+//     this != last : acc(this.next) and the segment from this.next to last
+//
+// Step 2 - (a) the predicate list(this).
+//   A cyclic list with sentinel 'this' is:
+//     the sentinel's own next-field            acc(this.next)
+//   + a segment from the node after the sentinel back to the sentinel
+//                                              lseg(this.next, this)
+//   Check with the two shapes:
+//     empty : this.next == this -> lseg(this, this) is the empty segment OK
+//     one   : this.next == n1   -> lseg(n1, this) = acc(n1.next) &&
+//                                  lseg(n1.next, this) = lseg(this, this) OK
+//   Every next-field appears exactly once (the sentinel's outside lseg,
+//   the others inside), so no permission is required twice.
+//
+// Step 3 - (b) create: allocate the sentinel, let it point to itself,
+//   then FOLD the predicates bottom-up:
+//     fold lseg(res, res)   -- res == res, so the body is just "true"
+//     fold list(res)        -- needs acc(res.next) && lseg(res.next, res)
+//                              and res.next == res, so it is lseg(res, res)
+//
+// Step 4 - (c) insert right after the sentinel:
+//       before:  this -> first -> ... -> this
+//       after :  this -> n -> first -> ... -> this
+//   1. unfold list(this): we get acc(this.next) and lseg(this.next, this)
+//   2. n := new(next), n.next := this.next   (n points to old first node)
+//   3. this.next := n
+//   4. fold lseg(n, this): because n != this (n is fresh) the body is
+//        acc(n.next) && lseg(n.next, this)
+//      we own acc(n.next), and n.next == old first node, so
+//      lseg(n.next, this) is exactly the segment we got in step 1.
+//   5. fold list(this): acc(this.next) && lseg(this.next, this), where
+//      this.next == n -> the segment folded in step 4.
+//   Why does Viper know n != this? We hold acc(n.next) and acc(this.next)
+//   at the same time. Two full permissions to the same field cannot
+//   exist, so the two references must be different.
+// ---------------------------------------------------------------------
+
+field next: Ref
+
+predicate lseg(this: Ref, last: Ref) {
+    this != last ==> acc(this.next) && lseg(this.next, last)
+}
+
+// (a) cyclic list with sentinel 'this'
+predicate list(this: Ref) {
+    acc(this.next) && lseg(this.next, this)
+}
+
+// (b) the empty list: only the sentinel, pointing to itself
+method create() returns (res: Ref)
+  ensures list(res)
+  ensures unfolding list(res) in res.next == res     // it really is empty
+{
+  res := new(next)
+  res.next := res              // self loop
+  fold lseg(res, res)          // empty segment (res == res)
+  fold list(res)
+}
+
+// (c) insert a new node right after the sentinel
+method insert(this: Ref)
+  requires list(this)
+  ensures  list(this)
+{
+  unfold list(this)            // acc(this.next) && lseg(this.next, this)
+
+  var n: Ref := new(next)
+  n.next := this.next          // new node points to the old first node
+  this.next := n               // sentinel points to the new node
+
+  fold lseg(n, this)           // n != this: acc(n.next) && lseg(n.next, this)
+  fold list(this)              // acc(this.next) && lseg(n, this)
+}
+
+
+// Small client: build the two shapes from the slide and keep inserting.
+method client()
+{
+  var l: Ref
+  l := create()                // empty list (sentinel only)
+  insert(l)                    // list with one element (plus sentinel)
+  insert(l)                    // two elements
+}
+
+// Result: Silicon verifies this file (0 errors).
