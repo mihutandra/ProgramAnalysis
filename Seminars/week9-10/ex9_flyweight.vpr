@@ -61,62 +61,69 @@ field val: Int
 field cache: Ref
 
 predicate factory(this: Ref) {
-  acc(this.cache) &&
-  (this.cache != null ==> acc(this.cache.val, wildcard))
+    acc(this.cache)
+    && (this.cache != null ==> acc(this.cache.val, wildcard))
 }
 
 // the object currently in the cache (null if the cache is empty)
 function cached(this: Ref): Ref
-  requires factory(this)
+    requires factory(this)
 {
-  unfolding factory(this) in this.cache
+    unfolding factory(this)
+    in this.cache
 }
 
 // a factory with an empty cache
 method newFactory() returns (fac: Ref)
-  ensures factory(fac) && cached(fac) == null
+    ensures factory(fac) && cached(fac) == null
 {
-  fac := new(cache)
-  fac.cache := null
-  fold factory(fac)
+    fac := new(cache)
+    fac.cache := null
+    fold factory(fac)
 }
 
 method get(this: Ref) returns (fly: Ref)
     requires factory(this)
-    ensures  factory(this)
-    ensures  fly != null && acc(fly.val, wildcard)           // read access for the caller
-    ensures  cached(this) == fly                             // fly is the cached object
-    ensures  old(cached(this)) != null ==> fly == old(cached(this))  // only one object
+    ensures factory(this)
+    ensures fly != null && acc(fly.val, wildcard)
+    // read access for the caller
+    ensures cached(this) == fly
+    // fly is the cached object
+    ensures old(cached(this)) != null ==> fly == old(cached(this))
+// only one object
 {
-  unfold factory(this)
-  if (this.cache == null) {
-    // cache empty -> create the flyweight (full permission to fly.val)
-    fly := new(val)
-    fly.val := 0               // initialise while we still have write permission
-    this.cache := fly
-  } else {
-    // cache hit -> reuse the existing flyweight (wildcard permission)
-    fly := this.cache
-  }
-  fold factory(this)           // the factory keeps a wildcard part of fly.val,
-                               // the caller receives another wildcard part
+    unfold factory(this)
+    if (this.cache == null) {
+        // cache empty -> create the flyweight (full permission to fly.val)
+        fly := new(val)
+        fly.val := 0
+        // initialise while we still have write permission
+        this.cache := fly
+    } else {
+        // cache hit -> reuse the existing flyweight (wildcard permission)
+        fly := this.cache
+    }
+    fold factory(this)
+// the factory keeps a wildcard part of fly.val,
+// the caller receives another wildcard part
 }
 
-
-method client()
-{
-  var fac: Ref := newFactory()
-
-  var f1: Ref := get(fac)      // first call creates the flyweight
-  var f2: Ref := get(fac)      // second call returns it from the cache
-
-  assert f1 == f2              // shared: the factory manages only one object
-  var v: Int := f1.val         // reading is allowed (wildcard permission)
-  assert f1.val == f2.val
-
-  // Writing is NOT allowed (uncomment, it FAILS as it should):
-  //   f1.val := 42            // "There might be insufficient permission
-  //                           //  to access f1.val" (wildcard < 1)
+method client() {
+    var fac: Ref := newFactory()
+    
+    var f1: Ref := get(fac)
+    // first call creates the flyweight
+    var f2: Ref := get(fac)
+    // second call returns it from the cache
+    
+    assert f1 == f2
+    // shared: the factory manages only one object
+    var v: Int := f1.val
+    // reading is allowed (wildcard permission)
+    assert f1.val == f2.val
+// Writing is NOT allowed (uncomment, it FAILS as it should):
+//   f1.val := 42            // "There might be insufficient permission
+//                           //  to access f1.val" (wildcard < 1)
 }
 
 // Result: Silicon verifies this file (0 errors).

@@ -63,29 +63,35 @@ field f: Int
 
 // Step 4: corrected assertions that describe both cases
 method alias(a: Ref, b: Ref)
-  requires acc(a.f) && (a != b ==> acc(b.f))
-  ensures  acc(a.f) && (a != b ==> acc(b.f))
-  ensures  b.f == 7                     // functional behaviour, so that the
-  ensures  a != b ==> a.f == 5          // client knows the values afterwards
+    requires acc(a.f) && (a != b ==> acc(b.f))
+    ensures acc(a.f) && (a != b ==> acc(b.f))
+    ensures b.f == 7
+    // functional behaviour, so that the
+    ensures a != b ==> a.f == 5
+// client knows the values afterwards
 {
-  a.f := 5
-  b.f := 7
-  assert a != b ==> a.f == 5      // no aliasing: writing b.f does not touch a.f
-  assert a == b ==> a.f == 7      // aliasing: the second write overwrote the first
-  assert b.f == 7                 // holds in both cases
+    a.f := 5
+    b.f := 7
+    assert a != b ==> a.f == 5
+    // no aliasing: writing b.f does not touch a.f
+    assert a == b ==> a.f == 7
+    // aliasing: the second write overwrote the first
+    assert b.f == 7
+// holds in both cases
 }
 
 // Both kinds of calls are now accepted:
-method client()
-{
-  var x: Ref := new(f)
-  var y: Ref := new(f)
-
-  alias(x, y)                     // non-aliasing call
-  assert x.f == 5 && y.f == 7
-
-  alias(x, x)                     // aliasing call (needs only acc(x.f))
-  assert x.f == 7
+method client() {
+    var x: Ref := new(f)
+    var y: Ref := new(f)
+    
+    alias(x, y)
+    // non-aliasing call
+    assert x.f == 5 && y.f == 7
+    
+    alias(x, x)
+    // aliasing call (needs only acc(x.f))
+    assert x.f == 7
 }
 
 // Result: Silicon verifies this file (0 errors); alias_fails, when

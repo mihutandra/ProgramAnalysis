@@ -58,42 +58,49 @@
 //   assert x - 2 < v,  as in the lecture.
 // ---------------------------------------------------------------------
 
-function foo(x: Int): Int
-{
-  x <= 0 ? 1 : foo(x - 2) + 3
+function foo(x: Int): Int {
+    x <= 0 ? 1 : foo(x - 2) + 3
 }
 
 // Lemma = ghost method: requires = premise, ensures = conclusion,
 // body = proof, calling it = applying the lemma.
 method lemma_foo(x: Int)
-  ensures foo(x) >= 1                    // (P1)
-  ensures x > 0 ==> foo(x) >= x + 2      // (P2)
+    ensures foo(x) >= 1
+    // (P1)
+    ensures x > 0 ==> foo(x) >= x + 2
+// (P2)
 {
-  var v: Int := x                        // variant
-  if (x <= 0) {
-    // base case: one unfolding gives foo(x) == 1
-    assert foo(x) == 1
-  } else {
-    // induction step
-    assert 0 < v                         // variant is bounded below here
-    assert x - 2 < v                     // termination: decreases
-    lemma_foo(x - 2)                     // I.H. for x - 2; also creates the
-                                         // ground term foo(x-2), so the single
-                                         // unfolding foo(x) == foo(x-2) + 3 is
-                                         // enough to finish (see Step 4)
-  }
+    var v: Int := x
+    // variant
+    if (x <= 0) {
+        // base case: one unfolding gives foo(x) == 1
+        assert foo(x) == 1
+    } else {
+        // induction step
+        assert 0 < v
+        // variant is bounded below here
+        assert x - 2 < v
+        // termination: decreases
+        lemma_foo(x - 2)
+    // I.H. for x - 2; also creates the
+    // ground term foo(x-2), so the single
+    // unfolding foo(x) == foo(x-2) + 3 is
+    // enough to finish (see Step 4)
+    }
 }
 
-
-method client(r: Int)
-{
-  var s: Int := foo(r)
-  lemma_foo(r)              // s >= 1, and r > 0 ==> s >= r + 2   => s >= r
-  var t: Int := foo(s)
-  lemma_foo(s)              // s > 0, so t >= s + 2
-
-  assert 2 <= t - s         // the version in 16-exercise.vpr
-  assert 2 <= t - r         // the version on the slide
+method client(r: Int) {
+    var s: Int := foo(r)
+    lemma_foo(r)
+    // s >= 1, and r > 0 ==> s >= r + 2   => s >= r
+    var t: Int := foo(s)
+    lemma_foo(s)
+    // s > 0, so t >= s + 2
+    
+    assert 2 <= t - s
+    // the version in 16-exercise.vpr
+    assert 2 <= t - r
+// the version on the slide
 }
 
 // Result: Silicon verifies this file (0 errors).

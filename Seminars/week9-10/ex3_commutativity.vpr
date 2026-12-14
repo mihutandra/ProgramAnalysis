@@ -58,67 +58,77 @@
 
 // my very own multiplication function
 function X(n: Int, m: Int): Int
-  requires n >= 0 && m >= 0
+    requires n >= 0 && m >= 0
 {
-  m == 0 ? 0 : n + X(n, m-1)
+    m == 0 ? 0 : n + X(n, m - 1)
 }
-
 
 // (L1)  0 * m == 0
 method lemma_X_zero_left(m: Int)
-  requires m >= 0
-  ensures  X(0, m) == 0
+    requires m >= 0
+    ensures X(0, m) == 0
 {
-  var v: Int := m                      // variant
-  if (m > 0) {
-    assert 0 <= m - 1 && m - 1 < v     // termination
-    lemma_X_zero_left(m - 1)           // I.H.: X(0, m-1) == 0
+    var v: Int := m
+    // variant
+    if (m > 0) {
+        assert 0 <= m - 1 && m - 1 < v
+        // termination
+        lemma_X_zero_left(m - 1)
+    // I.H.: X(0, m-1) == 0
     // unfolding: X(0, m) == 0 + X(0, m-1) == 0
-  }
-  // m == 0: X(0, 0) == 0 by one unfolding
+    }
+// m == 0: X(0, 0) == 0 by one unfolding
 }
-
 
 // (L2)  (n+1) * m == n * m + m
 method lemma_X_succ_left(n: Int, m: Int)
-  requires n >= 0 && m >= 0
-  ensures  X(n + 1, m) == X(n, m) + m
+    requires n >= 0 && m >= 0
+    ensures X(n + 1, m) == X(n, m) + m
 {
-  var v: Int := m                      // variant
-  if (m > 0) {
-    assert 0 <= m - 1 && m - 1 < v     // termination
-    lemma_X_succ_left(n, m - 1)        // I.H.: X(n+1, m-1) == X(n, m-1) + (m-1)
-    assert X(n + 1, m) == (n + 1) + X(n + 1, m - 1)   // unfold left side
-    assert X(n, m)     == n + X(n, m - 1)             // unfold right side
+    var v: Int := m
+    // variant
+    if (m > 0) {
+        assert 0 <= m - 1 && m - 1 < v
+        // termination
+        lemma_X_succ_left(n, m - 1)
+        // I.H.: X(n+1, m-1) == X(n, m-1) + (m-1)
+        assert X(n + 1, m) == (n + 1) + X(n + 1, m - 1)
+        // unfold left side
+        assert X(n, m) == n + X(n, m - 1)
+    // unfold right side
     // arithmetic: (n+1) + X(n,m-1) + (m-1) == X(n,m) + m
-  }
-  // m == 0: X(n+1, 0) == 0 == X(n, 0) + 0
+    }
+// m == 0: X(n+1, 0) == 0 == X(n, 0) + 0
 }
-
 
 // (MAIN)  n * m == m * n
 method lemma_X_commutative(n: Int, m: Int)
-  requires n >= 0 && m >= 0
-  ensures  X(n, m) == X(m, n)
+    requires n >= 0 && m >= 0
+    ensures X(n, m) == X(m, n)
 {
-  var v: Int := n                      // variant
-  if (n == 0) {
-    lemma_X_zero_left(m)               // X(0, m) == 0
-    assert X(m, 0) == 0                // definition
-  } else {
-    assert 0 <= n - 1 && n - 1 < v     // termination
-    lemma_X_succ_left(n - 1, m)        // X(n, m) == X(n-1, m) + m
-    lemma_X_commutative(n - 1, m)      // I.H.: X(n-1, m) == X(m, n-1)
-    assert X(m, n) == m + X(m, n - 1)  // definition (unfold right side)
-  }
+    var v: Int := n
+    // variant
+    if (n == 0) {
+        lemma_X_zero_left(m)
+        // X(0, m) == 0
+        assert X(m, 0) == 0
+    // definition
+    } else {
+        assert 0 <= n - 1 && n - 1 < v
+        // termination
+        lemma_X_succ_left(n - 1, m)
+        // X(n, m) == X(n-1, m) + m
+        lemma_X_commutative(n - 1, m)
+        // I.H.: X(n-1, m) == X(m, n-1)
+        assert X(m, n) == m + X(m, n - 1)
+    // definition (unfold right side)
+    }
 }
 
-
 // A small client to show the lemma can be used:
-method client()
-{
-  lemma_X_commutative(3, 5)
-  assert X(3, 5) == X(5, 3)
+method client() {
+    lemma_X_commutative(3, 5)
+    assert X(3, 5) == X(5, 3)
 }
 
 // Result: Silicon verifies this file (0 errors).

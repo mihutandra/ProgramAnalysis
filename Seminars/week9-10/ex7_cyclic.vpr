@@ -69,38 +69,48 @@ predicate list(this: Ref) {
 
 // (b) the empty list: only the sentinel, pointing to itself
 method create() returns (res: Ref)
-  ensures list(res)
-  ensures unfolding list(res) in res.next == res     // it really is empty
+    ensures list(res)
+    ensures unfolding list(res)
+    in res.next == res
+// it really is empty
 {
-  res := new(next)
-  res.next := res              // self loop
-  fold lseg(res, res)          // empty segment (res == res)
-  fold list(res)
+    res := new(next)
+    res.next := res
+    // self loop
+    fold lseg(res, res)
+    // empty segment (res == res)
+    fold list(res)
 }
 
 // (c) insert a new node right after the sentinel
 method insert(this: Ref)
-  requires list(this)
-  ensures  list(this)
+    requires list(this)
+    ensures list(this)
 {
-  unfold list(this)            // acc(this.next) && lseg(this.next, this)
-
-  var n: Ref := new(next)
-  n.next := this.next          // new node points to the old first node
-  this.next := n               // sentinel points to the new node
-
-  fold lseg(n, this)           // n != this: acc(n.next) && lseg(n.next, this)
-  fold list(this)              // acc(this.next) && lseg(n, this)
+    unfold list(this)
+    // acc(this.next) && lseg(this.next, this)
+    
+    var n: Ref := new(next)
+    n.next := this.next
+    // new node points to the old first node
+    this.next := n
+    // sentinel points to the new node
+    
+    fold lseg(n, this)
+    // n != this: acc(n.next) && lseg(n.next, this)
+    fold list(this)
+// acc(this.next) && lseg(n, this)
 }
 
-
 // Small client: build the two shapes from the slide and keep inserting.
-method client()
-{
-  var l: Ref
-  l := create()                // empty list (sentinel only)
-  insert(l)                    // list with one element (plus sentinel)
-  insert(l)                    // two elements
+method client() {
+    var l: Ref
+    l := create()
+    // empty list (sentinel only)
+    insert(l)
+    // list with one element (plus sentinel)
+    insert(l)
+// two elements
 }
 
 // Result: Silicon verifies this file (0 errors).

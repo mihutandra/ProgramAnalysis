@@ -53,53 +53,59 @@ field next: Ref
 field elem: Int
 
 predicate list(this: Ref) {
-  acc(this.elem) && acc(this.next) &&
-  (this.next != null ==>
-       list(this.next)
-    && unfolding list(this.next) in this.elem <= this.next.elem)   // sorted
+    acc(this.elem)
+    && acc(this.next)
+    && (this.next != null ==>
+        list(this.next)
+        && unfolding list(this.next)
+        in this.elem <= this.next.elem)
+// sorted
 }
 
 // first element of the list (= the minimum, because the list is sorted)
 function head(this: Ref): Int
-  requires list(this)
+    requires list(this)
 {
-  unfolding list(this) in this.elem
+    unfolding list(this)
+    in this.elem
 }
 
 // one-element list [v]
 method create(v: Int) returns (res: Ref)
-  ensures list(res) && head(res) == v
+    ensures list(res) && head(res) == v
 {
-  res := new(elem, next)
-  res.elem := v
-  res.next := null
-  fold list(res)               // next == null: no sortedness condition
+    res := new(elem, next)
+    res.elem := v
+    res.next := null
+    fold list(res)
+// next == null: no sortedness condition
 }
 
 // [v] ++ l   (allowed only if v <= head(l), otherwise it would not be sorted)
 method prepend(l: Ref, v: Int) returns (res: Ref)
-  requires list(l) && v <= head(l)
-  ensures  list(res) && head(res) == v
+    requires list(l) && v <= head(l)
+    ensures list(res) && head(res) == v
 {
-  res := new(elem, next)
-  res.elem := v
-  res.next := l
-  // folding checks: list(l) (we have it) and
-  //   unfolding list(l) in v <= l.elem, i.e. v <= head(l) (precondition)
-  fold list(res)
+    res := new(elem, next)
+    res.elem := v
+    res.next := l
+    // folding checks: list(l) (we have it) and
+    //   unfolding list(l) in v <= l.elem, i.e. v <= head(l) (precondition)
+    fold list(res)
 }
 
-method client()
-{
-  var l: Ref
-  l := create(3)               // [3]
-  l := prepend(l, 2)           // [2, 3]
-  l := prepend(l, 1)           // [1, 2, 3]
-  assert head(l) == 1
-
-  // Sanity check (uncomment, it FAILS as it should):
-  //   l := prepend(l, 5)      // [5, 1, 2, 3] is not sorted:
-  //                           // "precondition of prepend might not hold"
+method client() {
+    var l: Ref
+    l := create(3)
+    // [3]
+    l := prepend(l, 2)
+    // [2, 3]
+    l := prepend(l, 1)
+    // [1, 2, 3]
+    assert head(l) == 1
+// Sanity check (uncomment, it FAILS as it should):
+//   l := prepend(l, 5)      // [5, 1, 2, 3] is not sorted:
+//                           // "precondition of prepend might not hold"
 }
 
 // Result: Silicon verifies this file (0 errors).
